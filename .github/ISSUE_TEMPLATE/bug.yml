@@ -15,4 +15,4 @@ body:
     attributes: { label: "Message shown in the panel / Mensaje que salía en el panel" }
   - type: input
     id: versions
-    attributes: { label: Spotify and Spicetify versions, system / Versiones de Spotify y Spicetify, sistema }
+    attributes: { label: "Spotify and Spicetify versions, system / Versiones de Spotify y Spicetify, sistema" }
