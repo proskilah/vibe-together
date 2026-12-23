@@ -143,6 +143,15 @@ const tests = {
   },
 };
 tests["one of the two relays dies"] = async () => { const [h, g] = await room({}, { blockP2P: true }); brokers[0].stop(); await h.v(() => T.begins("two")); await synced(h, g); await sleep(13000); await synced(h, g); ok((await g.S()).status === "ok", "dropped"); };
+const exercise = async (h, g) => {
+  await h.v(() => T.begins("two", 70000)); await synced(h, g); ok((await g.v(() => T.read())).pos > 70000, "started from zero");
+  await h.v(() => Spicetify.Platform.PlayerAPI.pause()); await synced(h, g); await h.v(() => T.begin(T.item(T.U("three")), 50000, true)); await synced(h, g); await sleep(3000); await synced(h, g); ok(!(await g.v(() => T.read())).playing, "plays while the host is paused");
+  await h.v(() => Spicetify.Platform.PlayerAPI.resume()); await synced(h, g); await h.v(() => Spicetify.Platform.PlayerAPI.seekTo(120000)); await synced(h, g); await sleep(4000); await synced(h, g);
+  ok(!(await g.v(() => T.calls)).some((c) => c[0] === "next"), "skipped");
+};
+tests["guest's Spotify ignores start position and paused"] = async () => { const [h, g] = await room({}, { ignoreOptions: true }); await exercise(h, g); };
+tests["guest's Spotify is very slow"] = async () => { const [h, g] = await room({}, { lag: [500, 1300] }); await exercise(h, g); };
+tests["guest's Spotify fails one command in four"] = async () => { const [h, g] = await room({}, { failRate: 0.25 }); await exercise(h, g); };
 let bad = 0;
 for (const [name, fn] of Object.entries(tests)) {
   if (only && !name.includes(only)) continue;

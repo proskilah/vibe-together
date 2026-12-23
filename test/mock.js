@@ -26,19 +26,21 @@
   };
   const advance = () => { if (afterAd) { const a = afterAd; afterAd = null; return begin(...a); } const n = queued.shift() || ctx.shift() || item(U("auto" + Math.random().toString(36).slice(2, 8))); begin(n); };
   setInterval(() => { if (state.item && !state.isPaused && pos() >= state.duration) advance(); }, 20);
+  const flaky = () => { if (Math.random() < (cfg.failRate || 0)) throw new Error("player error"); };
   const isAd = () => state.item?.type === "ad";
   const api = {
     get _state() { return state; }, _events: { addListener: (_, f) => subs.push(f) },
     async play({ uri }, _c, o = {}) {
-      calls.push(["play", uri, o]); await wait();
+      calls.push(["play", uri, o]); await wait(); flaky();
+      if (cfg.ignoreOptions) o = {};
       if (cfg.unavailable.includes(uri)) throw new Error("unavailable");
       if (isAd()) { afterAd = [item(uri), o.seekTo || 0, !!o.paused]; return; }
       const real = cfg.relink[uri];
       begin(real ? item(real, item(uri).name) : item(uri), o.seekTo || 0, !!o.paused);
     },
-    async pause() { calls.push(["pause"]); await wait(); if (!state.isPaused) set({ positionAsOfTimestamp: pos(), isPaused: true }); },
-    async resume() { calls.push(["resume"]); await wait(); if (state.isPaused) set({ positionAsOfTimestamp: pos(), isPaused: false }); },
-    async seekTo(ms) { calls.push(["seek", ms]); await wait(); if (!isAd()) set({ positionAsOfTimestamp: ms }); },
+    async pause() { calls.push(["pause"]); await wait(); flaky(); if (!state.isPaused) set({ positionAsOfTimestamp: pos(), isPaused: true }); },
+    async resume() { calls.push(["resume"]); await wait(); flaky(); if (state.isPaused) set({ positionAsOfTimestamp: pos(), isPaused: false }); },
+    async seekTo(ms) { calls.push(["seek", ms]); await wait(); flaky(); if (!isAd()) set({ positionAsOfTimestamp: ms }); },
     async skipToNext() { calls.push(["next"]); await wait(); if (!isAd()) advance(); },
     async skipToPrevious() { calls.push(["prev"]); await wait(); if (!isAd()) set({ positionAsOfTimestamp: 0 }); },
     async addToQueue(l) { await wait(); queued.push(...l.map((x) => item(x.uri))); },
