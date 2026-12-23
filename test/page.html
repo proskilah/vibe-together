@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>VibeTogether test peer</title>
+<!-- A simulated Spotify client over the real internet. Open with #create, or #join=CODE -->
+<body style="background:#000;color:#ccc;font:14px sans-serif"><pre id="out">loading</pre>
+<script>window.__cfg = { name: "Tester " + (navigator.userAgent.includes("Windows") ? "PC" : "Cloud"), locale: "es" }; window.__port = 0;</script>
+<script src="mock.js"></script><script>window.__ls = {}</script><script src="../vibeTogether.js"></script>
+<script>
+const wait = setInterval(async () => {
+  if (!window.VibeTogether) return; clearInterval(wait);
+  const { session } = VibeTogether, h = location.hash;
+  setInterval(() => { const S = session.S, r = T.read(); out.textContent = JSON.stringify({ phase: S.phase, code: S.code, host: S.isHost, status: S.status, error: S.error, uri: r.uri, playing: r.playing, pos: Math.round(r.pos), drift: S.isHost || !S.state ? 0 : Math.round(r.pos - session.debug.follower.expected()), roster: S.roster.map((p) => [p.name, p.rtt, p.st]), notes: window.__notes }, null, 1); }, 500);
+  if (h === "#create") { T.begins("one", 20000); session.create(); } else if (h.startsWith("#join=")) session.join(h.slice(6));
+}, 100);
+</script>
