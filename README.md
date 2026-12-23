@@ -20,6 +20,8 @@ It's free for everyone: no Premium, no accounts, and no server to set up.
 
 **Marketplace:** open Marketplace in Spotify → *Extensions* → search for **VibeTogether** → *Install*.
 
+> **Not showing up?** Marketplace search only covers the extensions it has already loaded, starting with the most starred. Sort by *Last updated*, or scroll to the bottom until no more load, then search again. If sorting doesn't help, your Marketplace is an old version: [update it](https://github.com/spicetify/marketplace#readme) or install manually.
+
 **Manual:** copy [`vibeTogether.js`](vibeTogether.js) to your Spicetify `Extensions` folder (`%appdata%\spicetify\Extensions` on Windows, `~/.config/spicetify/Extensions` on macOS and Linux), then run:
 
 ```bash
