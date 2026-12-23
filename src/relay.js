@@ -52,7 +52,7 @@ async function secrets(code) {
 }
 
 class Link {
-  constructor(out) { this.out = out; this.open = false; this.closed = false; this.seq = 0; this.seen = 0; this.on_ = {}; }
+  constructor(out) { this.out = out; this.relayed = true; this.open = false; this.closed = false; this.seq = 0; this.seen = 0; this.on_ = {}; }
   on(e, f) { (this.on_[e] ||= []).push(f); }
   emit(e, v) { for (const f of this.on_[e] || []) f(v); }
   raw(k, d) { this.out({ k, n: ++this.seq, d }); }

@@ -6,6 +6,9 @@ import { t } from "./i18n.js";
 import { now, log, sleep, isUri, str, num, img, store, makeCode, ticker, CODE_LENGTH } from "./util.js";
 
 const HEARTBEAT_MS = 3000;
+const REJOIN_MS = 15 * 60000;
+export const REACTIONS = ["❤️", "🔥", "😂", "👏", "😭"];
+const reaction = (e) => (Number.isInteger(e) ? REACTIONS[e] : undefined);
 const STATUSES = ["ok", "wait", "ad", "hostad", "unavail", "held"];
 const notify = (msg, err = false) => { try { Spicetify.showNotification(msg, err); } catch {} };
 
@@ -23,6 +26,8 @@ export const S = {
 
 let room = null, stopTicker = null, listener = () => {}, attempt = 0;
 let me = { name: "", img: "" };
+let onReact = () => {}, lastReact = 0, lastSaved = 0;
+export const onReaction = (fn) => { onReact = fn; };
 const by = new Map();        // queued uri → who added it
 let last = null, lastSent = 0, queueKey = "", lastQueue = 0, carry = [];
 export const onChange = (fn) => { listener = fn; };
@@ -61,8 +66,8 @@ const hooks = {
     } else follower.reset();
     changed();
   },
-  onPeer(id, m, again) {
-    S.roster = [...S.roster.filter((p) => p.id !== id), { id, ...person(m), host: false, rtt: null, st: "wait" }];
+  onPeer(id, m, again, relay) {
+    S.roster = [...S.roster.filter((p) => p.id !== id), { id, ...person(m), host: false, rtt: null, st: "wait", relay }];
     room.sendTo(id, { t: "welcome", open: S.open, roster: S.roster, state: snapshot(), queue: S.queue });
     room.broadcast({ t: "roster", roster: S.roster, joined: again ? undefined : id });
     if (!again) notify(t("t_joined", person(m).name));
@@ -77,7 +82,7 @@ const hooks = {
   },
   onMessage: (from, m) => (S.isHost ? fromGuest(from, m) : fromHost(m)),
   onStatus(s) { if (s === "ok" && S.net !== "ok" && !S.isHost) notify(t("t_back")); S.net = s; changed(); },
-  onEnd(why) { teardown(); S.error = t("e_" + why); notify(S.error, true); changed(); },
+  onEnd(why) { if (why !== "lost") store.set("cut", null); teardown(); S.error = t("e_" + why); notify(S.error, true); changed(); },
 };
 
 async function enter(code, fn) {
@@ -97,6 +102,28 @@ async function enter(code, fn) {
     teardown(); S.error = t("e_" + (["notfound", "full", "version", "kicked", "timeout"].includes(e.code) ? e.code : "network"));
   }
   changed();
+}
+
+/** The session this person was in when Spotify closed or the connection was lost, if it's recent. */
+export function cutSession() {
+  const c = store.get("cut");
+  return c && typeof c.code === "string" && c.code.length === CODE_LENGTH && Date.now() - c.at < REJOIN_MS ? c.code : null;
+}
+export function rejoin() {
+  const code = cutSession();
+  if (!code) return changed();
+  return enter(code, async (mine) => {
+    for (let i = 0; ; i++) {
+      room = new Room(code, hooks);
+      try { return await room.join(); } catch (e) {
+        if (mine !== attempt || e.code !== "notfound" || i >= 2) throw e;
+      }
+      // Nobody is there any more: reopen it under the same code, unless someone just beat us to it.
+      room = new Room(code, hooks);
+      S.open = store.get("open", true);
+      try { return await room.create(); } catch (e) { if (mine !== attempt || e.code !== "taken") throw e; }
+    }
+  });
 }
 
 export const create = () => enter(null, async (mine) => {
@@ -128,7 +155,7 @@ function teardown() {
   Object.assign(S, { phase: "home", net: "ok", roster: [], queue: [], state: null });
   last = null; carry = [];
 }
-export function leave() { teardown(); S.error = ""; changed(); }
+export function leave() { store.set("cut", null); teardown(); S.error = ""; changed(); }
 
 // ── host ─────────────────────────────────────────────────────────────────
 function snapshot() {
@@ -175,6 +202,7 @@ function fromGuest(id, m) {
     if (shift) { p.st = st; p.rtt = rtt; room.broadcast({ t: "roster", roster: S.roster }); changed(); }
     return;
   }
+  if (m.t === "react") { if (reaction(m.e)) { room.broadcast({ t: "react", e: m.e, id }); onReact(REACTIONS[m.e], p.name); } return; }
   if (m.t !== "cmd") return;
   if (m.a === "add") return void addAsHost(m.uri, p.name, id);
   if (!S.open) return room.sendTo(id, { t: "note", k: "t_locked" });
@@ -213,7 +241,7 @@ const cleanState = (s) => (s && typeof s === "object" ? {
   ad: s.ad === true, title: str(s.title), artist: str(s.artist), img: img(s.img),
 } : null);
 const cleanRoster = (r) => (Array.isArray(r) ? r.slice(0, 25).filter((p) => p && typeof p.id === "string").map((p) => ({
-  id: str(p.id, 16), ...person(p), host: p.host === true, rtt: p.rtt == null ? null : num(p.rtt, null), st: STATUSES.includes(p.st) ? p.st : "ok",
+  id: str(p.id, 16), ...person(p), host: p.host === true, rtt: p.rtt == null ? null : num(p.rtt, null), st: STATUSES.includes(p.st) ? p.st : "ok", relay: p.relay === true,
 })) : []);
 const cleanQueue = (q) => (Array.isArray(q) ? q.slice(0, 30).filter((x) => x && isUri(x.uri)).map((x) => ({
   uri: x.uri, uid: str(x.uid, 80), own: x.own === true, title: str(x.title), artist: str(x.artist), img: img(x.img), by: str(x.by, 32) || undefined,
@@ -230,6 +258,7 @@ function takeState(raw) {
 
 function fromHost(m) {
   if (m.t === "state") return takeState(m.s);
+  if (m.t === "react") { if (reaction(m.e) && m.id !== room.id) onReact(REACTIONS[m.e], S.roster.find((p) => p.id === m.id)?.name || ""); return; }
   if (m.t === "welcome") {
     const before = S.roster.find((p) => p.host)?.id;
     S.open = m.open !== false; S.roster = cleanRoster(m.roster); S.queue = cleanQueue(m.queue);
@@ -254,6 +283,7 @@ function tick() {
   if (!room) return;
   if (S.isHost) hostTick(); else if (room.role === "guest") follower.tick();
   room.tick(follower.status);
+  if (Date.now() - lastSaved > 5000) { lastSaved = Date.now(); store.set("cut", { code: room.code, at: lastSaved }); }
   if (S.status !== shown) { shown = S.status; changed(); }
 }
 
@@ -261,6 +291,12 @@ export function command(a, extra = {}) {
   if (!room) return;
   if (!S.canControl) return notify(t("t_locked"));
   if (S.isHost) act({ a, ...extra }); else room.toHost({ t: "cmd", a, ...extra });
+}
+export function react(e) {
+  if (!room?.role || !REACTIONS[e] || now() - lastReact < 250) return;
+  lastReact = now();
+  onReact(REACTIONS[e], "");
+  if (S.isHost) room.broadcast({ t: "react", e, id: room.id }); else room.toHost({ t: "react", e });
 }
 export function add(uris) {
   const ok = uris.filter(isUri);
@@ -278,5 +314,6 @@ export function start() {
   Spicetify.Player.addEventListener("onplaypause", poke);
   window.addEventListener("beforeunload", () => room?.close());
   loadProfile();
+  if (cutSession()) setTimeout(() => { if (S.phase === "home") notify(t("t_rejoin")); }, 4000);
 }
 export const debug = { get room() { return room; }, follower };

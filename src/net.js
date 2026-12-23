@@ -55,7 +55,7 @@ export class Room {
       const wire = (conn, own) => {
         conns.push(conn);
         conn.on("open", () => {
-          if (settled || chosen) return conn.close();
+          if (settled || chosen || this.closed) return conn.close();
           chosen = conn;
           conn.send({ t: "hello", v: PROTOCOL, id: this.id, ...this.hooks.hello() });
         });
@@ -138,7 +138,7 @@ export class Room {
         link.id = m.id;
         this.guests.set(m.id, link);
         old?.conn.close();
-        this.hooks.onPeer(m.id, m, !!old);
+        this.hooks.onPeer(m.id, m, !!old, conn.relayed === true);
         return;
       }
       if (m.t === "ping") { this.sendTo(link.id, { t: "pong", a: m.a, b: now() }); this.hooks.onMessage(link.id, m); return; }

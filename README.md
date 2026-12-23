@@ -23,7 +23,8 @@ Vibecoded, hence the name. It started as a way for two people to listen together
 - **Stays in sync.** Song, position, play and pause follow the host. Drift is corrected automatically.
 - **Everyone can control it.** Use the panel or Spotify's own buttons. The host can switch to host-only control.
 - **Shared queue.** Right-click a song → *Add to VibeTogether*.
-- **Survives problems.** If the host leaves or crashes, the next person takes over with the same code. Dropped connections come back on their own.
+- **Reactions.** Send ❤️ 🔥 😂 👏 😭 and everyone sees them float by.
+- **Survives problems.** If the host leaves or crashes, the next person takes over with the same code. Dropped connections come back on their own, and if Spotify closes you can go back to the session with one click.
 - **Handles ads.** If your free account gets an ad, the others keep listening and you catch up when it ends. If the host gets one, everyone waits. VibeTogether doesn't block or skip ads.
 - **English and Spanish**, up to 20 people.
 
@@ -39,6 +40,14 @@ Vibecoded, hence the name. It started as a way for two people to listen together
 spicetify config extensions vibeTogether.js
 spicetify apply
 ```
+
+## Update
+
+Installed from Marketplace: restart Spotify and you have the latest version. There's no update button; Marketplace loads the newest build each time Spotify starts, and VibeTogether tells you when it has changed.
+
+Installed manually: download the file again, replace the old one and run `spicetify apply`.
+
+The panel shows your version at the bottom, and says so when a newer one is out. To know that, VibeTogether checks this repository when Spotify starts and every 6 hours.
 
 ## Use
 

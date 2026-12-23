@@ -19,7 +19,8 @@ Está vibecodeada, de ahí el nombre.
 - **Todo sincronizado:** canción, posición, reproducir y pausar.
 - **Todos pueden controlar** la música, o solo el anfitrión si él quiere.
 - **Cola compartida:** clic derecho en una canción → *Añadir a VibeTogether*.
-- **Si el anfitrión se va,** sigue otra persona con el mismo código.
+- **Reacciones:** manda ❤️ 🔥 😂 👏 😭 y las ven todos.
+- **Si el anfitrión se va,** sigue otra persona con el mismo código. Si se cierra Spotify, puedes volver a la sesión con un clic.
 - **No bloquea anuncios:** si te toca uno, los demás siguen y tú te pones al día al terminar.
 
 ## Instalar
@@ -32,6 +33,14 @@ Está vibecodeada, de ahí el nombre.
    ```
 
 También está en el Marketplace. Si no la encuentras, ordena por *Última actualización* o baja hasta que se cargue toda la lista antes de buscar.
+
+## Actualizar
+
+Si la instalaste desde el Marketplace, reinicia Spotify y ya tienes la última versión. No hay botón de actualizar: se carga la más nueva cada vez que abres Spotify, y VibeTogether te avisa cuando ha cambiado.
+
+Si la instalaste a mano, vuelve a descargar el archivo, sustituye el anterior y ejecuta `spicetify apply`.
+
+La versión que tienes sale abajo en el panel. Para avisarte de versiones nuevas, VibeTogether consulta este repositorio al abrir Spotify y cada 6 horas.
 
 ## Usar
 

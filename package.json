@@ -1,6 +1,6 @@
 {
   "name": "vibe-together",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Listen to Spotify in sync with friends, peer to peer. A Spicetify extension.",
   "license": "MIT",

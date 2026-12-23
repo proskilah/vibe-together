@@ -56,7 +56,7 @@
     ContextMenu: { Item: class { constructor(n, f) { window.__menu = f; } register() {} } },
     showNotification: (m) => { (window.__notes ||= []).push(m); },
   };
-  window.__ls = { "vibeTogether:server": JSON.stringify({ host: "127.0.0.1", port: window.__port, path: "/", secure: false, config: { iceServers: [], iceTransportPolicy: cfg.blockP2P ? "relay" : "all" } }), "vibeTogether:relays": JSON.stringify(cfg.relays || ["ws://127.0.0.1:9472/mqtt", "ws://127.0.0.1:9473/mqtt"]) };
+  window.__ls = { ...window.__saved, "vibeTogether:server": JSON.stringify({ host: "127.0.0.1", port: window.__port, path: "/", secure: false, config: { iceServers: [], iceTransportPolicy: cfg.blockP2P ? "relay" : "all" } }), "vibeTogether:relays": JSON.stringify(cfg.relays || ["ws://127.0.0.1:9472/mqtt", "ws://127.0.0.1:9473/mqtt"]) };
   window.T = { cfg, U, calls, begin, item, state: () => state, begins: (n, at) => begin(item(U(n)), at), ad: () => { afterAd = [state.item, pos(), state.isPaused]; const a = ad(); set({ item: a, duration: a.duration.milliseconds, positionAsOfTimestamp: 0, isPaused: false }); },
     read: () => ({ uri: state.item?.uri, playing: !state.isPaused, pos: pos(), wall: Date.now(), ad: isAd() }) };
 })();

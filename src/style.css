@@ -59,4 +59,14 @@
 #vt-root .vt-pill { position: fixed; right: 16px; bottom: 104px; z-index: 9999; display: flex; align-items: center; gap: 8px; max-width: 280px; padding: 9px 14px; border-radius: 18px; background: var(--vt-bg); color: var(--vt-text); border: 1px solid var(--vt-line); box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 #vt-root .vt-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .spicetify-topbar-button.vt-active button { color: var(--spice-button, #1ed760); }
-@media (prefers-reduced-motion: reduce) { #vt-root * { transition: none !important; } }
+#vt-root .vt-react { display: flex; justify-content: center; gap: 4px; }
+#vt-root .vt-react button { width: 40px; height: 36px; border-radius: 18px; font-size: 18px; line-height: 1; background: transparent; }
+#vt-root .vt-react button:hover { background: var(--vt-fill); }
+#vt-root footer { display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+#vt-root footer a { color: inherit; text-decoration: underline; }
+#vt-floats { position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden; }
+#vt-floats .vt-float { position: absolute; display: grid; justify-items: center; animation: vt-up 2.5s ease-out forwards; }
+#vt-floats b { font-size: 34px; font-weight: 400; line-height: 1.2; }
+#vt-floats span { max-width: 110px; padding: 1px 8px; border-radius: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; background: rgba(0,0,0,.75); color: #fff; }
+@keyframes vt-up { 15% { opacity: 1; } 60% { opacity: 1; } from { opacity: 0; transform: translateY(20px); } to { opacity: 0; transform: translateY(-150px); } }
+@media (prefers-reduced-motion: reduce) { #vt-floats .vt-float { animation-name: vt-fade; } @keyframes vt-fade { from, to { opacity: 1; } } #vt-root * { transition: none !important; } }

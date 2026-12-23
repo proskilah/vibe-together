@@ -24,7 +24,7 @@ async function user(name, cfg = {}, dur = {}) {
   await p.setViewport({ width: 900, height: 760 });
   p.on("pageerror", (e) => errors.push(name + ": " + e.message));
   await p.goto("http://127.0.0.1:9471/");
-  await p.evaluate((c, d, port) => { window.__cfg = c; window.__dur = d; window.__port = port; }, { name, ...cfg }, dur, PORT);
+  await p.evaluate((c, d, port) => { window.__cfg = c; window.__dur = d; window.__port = port; window.__saved = c.saved; }, { name, ...cfg }, dur, PORT);
   await p.evaluate(mock); await p.evaluate(ext);
   await p.waitForFunction(() => window.VibeTogether);
   await sleep(50);
@@ -148,6 +148,31 @@ const exercise = async (h, g) => {
   await h.v(() => Spicetify.Platform.PlayerAPI.pause()); await synced(h, g); await h.v(() => T.begin(T.item(T.U("three")), 50000, true)); await synced(h, g); await sleep(3000); await synced(h, g); ok(!(await g.v(() => T.read())).playing, "plays while the host is paused");
   await h.v(() => Spicetify.Platform.PlayerAPI.resume()); await synced(h, g); await h.v(() => Spicetify.Platform.PlayerAPI.seekTo(120000)); await synced(h, g); await sleep(4000); await synced(h, g);
   ok(!(await g.v(() => T.calls)).some((c) => c[0] === "next"), "skipped");
+};
+const saved = (p) => p.v(() => ({ "vibeTogether:cut": __ls["vibeTogether:cut"], "vibeTogether:lastCode": __ls["vibeTogether:lastCode"] }));
+const click = (p, text) => p.v((t) => { const b = [...document.querySelectorAll("#vt-root button")].find((x) => x.textContent.includes(t) && !x.closest("[hidden]") && !x.hidden); if (!b) throw new Error("no button " + t); b.click(); }, text);
+tests["back to the session after Spotify closes"] = async () => {
+  const [h, g, code] = await room({}, {}); await until("saved", async () => !!(await g.v(() => __ls["vibeTogether:cut"]))); const keep = await saved(g); await g.kill();
+  const again = await user("Ana", { saved: keep }); ok((await again.v(() => VibeTogether.version)) === "2.1.0", "version"); await sleep(3300); ok((await again.v(() => (window.__notes || []).join())).includes("actualizado"), "no update notice");
+  await again.v(() => document.querySelector("#vt-open").click()); await click(again, "Volver a la sesión " + code); await until("back", async () => (await again.S()).phase === "live", 30000); await synced(h, again);
+  await again.leave(); ok(!(await again.v(() => VibeTogether.session.cutSession())), "still offered after leaving on purpose");
+};
+tests["last person's session reopens with the same code"] = async () => {
+  const [h, code] = await room({}); const keep = await saved(h); await h.kill();
+  const again = await user("Carlos", { saved: keep }); await again.v(() => { T.begins("one"); return VibeTogether.session.rejoin(); }); const s = await again.S(); ok(s.phase === "live" && s.isHost && s.code === code, JSON.stringify(s));
+  const g = await user("Ana"); await g.v((c) => VibeTogether.session.join(c), code); await synced(again, g);
+};
+tests["cancel while connecting"] = async () => {
+  const [h, code] = await room({}); const g = await user("Ana", { blockP2P: true }); await g.v(() => document.querySelector("#vt-open").click());
+  g.v((c) => { VibeTogether.session.join(c); }, code); await sleep(1500); await click(g, "Cancelar"); ok((await g.S()).phase === "home" && !(await g.S()).error, "not cancelled"); await sleep(9000);
+  ok((await h.S()).roster.length === 1 && !(await h.v(() => (window.__notes || []).join())).includes("Ana"), "ghost guest"); await g.v((c) => VibeTogether.session.join(c), code); ok((await g.S()).phase === "live", "couldn't join after cancelling"); await synced(h, g);
+};
+tests["reactions"] = async () => {
+  const [h, g, l] = await room({}, {}, { blockP2P: true }); for (const p of [h, g, l]) await p.v(() => document.querySelector("#vt-open").click());
+  ok((await h.S()).roster[2].relay && !(await h.S()).roster[1].relay, "relay flag"); const seen = (p) => p.v(() => document.querySelector("#vt-floats").textContent);
+  await g.v(() => document.querySelectorAll(".vt-react button")[1].click()); await until("arrives", async () => (await seen(h)).includes("🔥Ana") && (await seen(l)).includes("🔥Ana") || [await seen(h), await seen(l)]); ok((await seen(g)) === "🔥", "echoed: " + (await seen(g)));
+  await h.screenshot({ path: new URL("shots/host.png", import.meta.url).pathname }); await h.v(() => document.querySelectorAll(".vt-react button")[0].click()); await until("from host", async () => (await seen(g)).includes("❤️Carlos"));
+  await g.v(() => { const r = VibeTogether.session.debug.room; for (const e of ["__proto__", -1, 99, null, "map"]) r.toHost({ t: "react", e }); }); await synced(h, g, l);
 };
 tests["guest's Spotify ignores start position and paused"] = async () => { const [h, g] = await room({}, { ignoreOptions: true }); await exercise(h, g); };
 tests["guest's Spotify is very slow"] = async () => { const [h, g] = await room({}, { lag: [500, 1300] }); await exercise(h, g); };

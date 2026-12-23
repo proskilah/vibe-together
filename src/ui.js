@@ -2,6 +2,7 @@
 import * as session from "./session.js";
 import { t } from "./i18n.js";
 import { store, clamp, cleanCode, CODE_LENGTH } from "./util.js";
+import { updateNote, watchUpdates, RELEASES } from "./update.js";
 import css from "./style.css";
 const { S } = session;
 
@@ -63,6 +64,28 @@ function drag(panel, header) {
   });
 }
 
+const footer = () => {
+  const note = h("p", { class: "vt-hint" }), el = h("footer", {}, note, h("small", {}, "v" + __VERSION__));
+  el.sync = () => {
+    const u = updateNote();
+    note.hidden = !u;
+    if (u && note.textContent !== u.text) note.replaceChildren(u.manual ? h("a", { href: RELEASES, target: "_blank", rel: "noopener" }, u.text) : u.text);
+  };
+  el.sync();
+  return el;
+};
+
+/** A reaction drifts up from the panel or the mini bar. */
+function float(emoji, name) {
+  const from = root.querySelector(".vt-now, .vt-pill")?.getBoundingClientRect();
+  if (!from || root.querySelectorAll(".vt-float").length > 24) return;
+  const el = h("div", { class: "vt-float", "aria-hidden": "true" }, h("b", {}, emoji), name && h("span", {}, name));
+  el.style.left = clamp(from.left + 20 + Math.random() * (from.width - 80), 0, innerWidth - 90) + "px";
+  el.style.top = from.top - 10 + "px";
+  document.getElementById("vt-floats").append(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
 function shell(...body) {
   const header = h("div", { class: "vt-hd" }, h("i", { class: "vt-dot" }), h("b", {}, "VibeTogether"), icon("x", t("close"), toggle));
   const el = h("section", { class: "vt-panel", "aria-label": "VibeTogether" }, header, h("div", { class: "vt-bd" }, ...body));
@@ -75,18 +98,25 @@ function home() {
   const name = h("input", { class: "vt-name", value: session.myName(), placeholder: t("name"), maxlength: 32, "aria-label": t("name"), oninput: (e) => session.setName(e.target.value) });
   const make = h("button", { class: "vt-btn vt-main", onclick: () => session.create() }, t("create"));
   const code = h("input", { class: "vt-code", value: store.get("lastCode", ""), placeholder: t("code"), "aria-label": t("code"), spellcheck: "false", autocomplete: "off",
-    oninput: (e) => { e.target.value = cleanCode(e.target.value); sync(); }, onkeydown: (e) => { e.stopPropagation(); if (e.key === "Enter") session.join(code.value); } });
+    oninput: (e) => { e.target.value = cleanCode(e.target.value); sync(); }, onkeydown: (e) => { e.stopPropagation(); if (e.key === "Enter") which = "go"; if (e.key === "Enter") session.join(code.value); } });
   const go = h("button", { class: "vt-btn", onclick: () => session.join(code.value) }, t("join"));
   name.addEventListener("keydown", (e) => e.stopPropagation()); // keep Spotify's shortcuts out of the inputs
+  const back = h("button", { class: "vt-btn vt-main", onclick: () => { which = "back"; session.rejoin(); } });
+  const stop = h("button", { class: "vt-btn", onclick: () => session.leave() }, t("cancel"));
+  const foot = footer();
   const error = h("p", { class: "vt-err", role: "alert" });
   let which = "";
   make.addEventListener("click", () => { which = "make"; }, true); go.addEventListener("click", () => { which = "go"; }, true);
-  shell(name, make, h("h3", {}, t("joinTitle")), code, go, error);
+  shell(back, name, make, h("h3", {}, t("joinTitle")), code, go, stop, error, foot);
   function sync() {
     const busy = S.phase === "busy";
+    const cut = session.cutSession();
+    back.hidden = !cut; back.disabled = busy; back.textContent = busy && which === "back" ? t("joining") : t("rejoin", cut);
+    make.classList.toggle("vt-main", !cut);
+    stop.hidden = !busy; foot.sync();
     make.disabled = busy; go.disabled = busy || code.value.length !== CODE_LENGTH;
     make.textContent = t(busy && which === "make" ? "creating" : "create");
-    go.textContent = t(busy && which !== "make" ? "joining" : "join");
+    go.textContent = t(busy && which === "go" ? "joining" : "join");
     error.textContent = S.error; error.hidden = !S.error;
     if (!name.value && session.myName() && document.activeElement !== name) name.value = session.myName();
   }
@@ -102,14 +132,16 @@ function live() {
   const lock = h("input", { type: "checkbox", role: "switch", onchange: (e) => session.setOpen(e.target.checked) });
   const lockRow = h("label", { class: "vt-lock" }, h("span", {}, t("openRoom")), lock);
   const lockNote = h("p", { class: "vt-hint" }, t("lockedRoom"));
+  const reacts = h("div", { class: "vt-react" }, session.REACTIONS.map((e, i) => h("button", { onclick: () => session.react(i), "aria-label": t("react", e), title: t("react", e) }, e)));
+  const foot = footer();
   const again = h("button", { class: "vt-btn", onclick: () => session.resync() }, t("resync"));
   shell(
     h("div", { class: "vt-share" }, code, h("button", { class: "vt-copy", onclick: copy }, t("copy"))), hint,
     h("div", { class: "vt-now" }, cover, h("div", {}, title, artist)),
-    h("div", { class: "vt-bar" }, fill), controls, status,
+    h("div", { class: "vt-bar" }, fill), controls, status, reacts,
     h("h3", {}, t("people"), count), people, lockRow, lockNote,
     h("h3", {}, t("queue")), queue,
-    h("div", { class: "vt-row" }, again, h("button", { class: "vt-btn vt-leave", onclick: () => session.leave() }, t("leave"))),
+    h("div", { class: "vt-row" }, again, h("button", { class: "vt-btn vt-leave", onclick: () => session.leave() }, t("leave"))), foot,
   );
   const memo = {};
   const once = (k, v, fn) => { const j = JSON.stringify(v); if (memo[k] !== j) { memo[k] = j; fn(); } };
@@ -128,7 +160,7 @@ function live() {
     again.hidden = S.isHost;
     once("people", [S.roster, S.isHost], () => people.replaceChildren(...S.roster.map((p) => h("li", {},
       pic(p.img, "vt-av", p.name[0]?.toUpperCase()), h("span", { class: "vt-who" }, p.name),
-      h("small", {}, [p.id === S.myId && t("you"), p.host && t("host"), !p.host && ["ad", "unavail", "held"].includes(p.st) && t("p_" + p.st), p.rtt != null && p.rtt + " ms"].filter(Boolean).join(" · ")),
+      h("small", {}, [p.id === S.myId && t("you"), p.host && t("host"), !p.host && ["ad", "unavail", "held"].includes(p.st) && t("p_" + p.st), p.rtt != null && p.rtt + " ms", p.relay && t("p_relay")].filter(Boolean).join(" · ")),
       S.isHost && !p.host && icon("x", t("kick"), () => session.kick(p.id), "vt-mini")))));
     once("queue", [S.queue, S.canControl], () => {
       const own = S.queue.filter((q) => q.own), rows = (own.length >= 5 ? own : S.queue).slice(0, Math.max(5, own.length));
@@ -137,6 +169,7 @@ function live() {
         q.own && S.canControl && icon("x", t("remove"), () => session.command("remove", { uri: q.uri, uid: q.uid }), "vt-mini"))));
       queue.append(h("li", { class: "vt-hint" }, t("queueEmpty")));
     });
+    foot.sync();
     progress();
   }
   function progress() { fill.style.width = (S.state?.dur ? clamp((S.position / S.state.dur) * 100, 0, 100) : 0) + "%"; }
@@ -165,9 +198,12 @@ export function mountUI() {
   document.head.append(h("style", { id: "vt-css" }, css));
   root = h("div", { id: "vt-root" });
   document.body.append(root);
+  root.after(h("div", { id: "vt-floats" }));
   button = new Spicetify.Topbar.Button("VibeTogether", svg("logo"), toggle, false);
   let queued = false;
   session.onChange(() => { if (!queued) { queued = true; queueMicrotask(() => { queued = false; render(); }); } });
+  session.onReaction(float);
+  watchUpdates(() => render());
   setInterval(() => view?.progress?.(), 500);
   render();
 }
