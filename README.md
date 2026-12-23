@@ -1,11 +1,22 @@
+<div align="center">
+
 # VibeTogether
 
-Listen to Spotify in sync with your friends, like a Jam, from the desktop app with [Spicetify](https://spicetify.app).
-One person starts a session and shares a 6-character code. Everyone else enters it and hears the same song at the same moment.
+**Listen to Spotify in sync with your friends, like a Jam, but free for everyone.**
 
-It's free for everyone: no Premium, no accounts, and no server to set up.
+![Version](https://img.shields.io/github/package-json/v/proskilah/vibe-together?style=flat-square&color=1ed760&label=version)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1ed760?style=flat-square)](LICENSE.md)
+[![Made for Spicetify](https://img.shields.io/badge/made%20for-Spicetify-1ed760?style=flat-square&logo=spotify&logoColor=white)](https://spicetify.app)
 
-![VibeTogether](preview.png)
+[**Download**](https://github.com/proskilah/vibe-together/blob/main/vibeTogether.js) · [Install](#install) · [Report a bug](https://github.com/proskilah/vibe-together/issues/new/choose) · [Español](README.es.md)
+
+![VibeTogether panel](preview.png)
+
+</div>
+
+One person starts a session and shares a 6-character code. Everyone else enters it and hears the same song at the same moment, in the Spotify desktop app with [Spicetify](https://spicetify.app). No Premium, no accounts, and no server to set up.
+
+Vibecoded, hence the name. It started as a way for two people to listen together on PC, and it's shared here in case it helps someone else.
 
 ## What it does
 
@@ -22,7 +33,7 @@ It's free for everyone: no Premium, no accounts, and no server to set up.
 
 > **Not showing up?** Marketplace search only covers the extensions it has already loaded, starting with the most starred. Sort by *Last updated*, or scroll to the bottom until no more load, then search again. If sorting doesn't help, your Marketplace is an old version: [update it](https://github.com/spicetify/marketplace#readme) or install manually.
 
-**Manual:** copy [`vibeTogether.js`](vibeTogether.js) to your Spicetify `Extensions` folder (`%appdata%\spicetify\Extensions` on Windows, `~/.config/spicetify/Extensions` on macOS and Linux), then run:
+**Manual:** open [`vibeTogether.js`](https://github.com/proskilah/vibe-together/blob/main/vibeTogether.js), press the download button (top right of the file) and put it in your Spicetify `Extensions` folder (`%appdata%\spicetify\Extensions` on Windows, `~/.config/spicetify/Extensions` on macOS and Linux), then run:
 
 ```bash
 spicetify config extensions vibeTogether.js

@@ -1,0 +1,18 @@
+name: Something doesn't work / Algo no funciona
+description: English or Spanish / En inglés o español
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What happened? / ¿Qué pasó?" }
+    validations: { required: true }
+  - type: dropdown
+    id: role
+    attributes: { label: "Were you the host or a guest? / ¿Eras anfitrión o invitado?", options: ["Host / Anfitrión", "Guest / Invitado", "I couldn't connect / No pude conectar"] }
+    validations: { required: true }
+  - type: input
+    id: message
+    attributes: { label: "Message shown in the panel / Mensaje que salía en el panel" }
+  - type: input
+    id: versions
+    attributes: { label: Spotify and Spicetify versions, system / Versiones de Spotify y Spicetify, sistema }
