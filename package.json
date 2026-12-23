@@ -10,9 +10,11 @@
     "test": "node build.mjs && node test/run.mjs"
   },
   "devDependencies": {
+    "aedes": "^2.2.0",
     "esbuild": "^0.25.0",
     "peer": "^1.0.2",
     "peerjs": "1.5.5",
-    "puppeteer-core": "^24.0.0"
+    "puppeteer-core": "^24.0.0",
+    "ws": "^8.23.4"
   }
 }

@@ -1,20 +1,17 @@
 // Peer-to-peer room. A star: every guest holds one WebRTC data channel to the host.
-// The PeerJS server only introduces people to each other; no music data goes through it.
+// The PeerJS server only introduces people to each other. If a direct channel can't be opened, relay.js takes over.
 // Whoever owns the peer id "<PREFIX><CODE>" is the host. If the host disappears, guests race
 // to claim that id, and since the server gives it to exactly one, there is always one new host.
 import { Peer } from "peerjs";
+import * as relay from "./relay.js";
 import { now, log, sleep, store, randomId } from "./util.js";
 
 export const PROTOCOL = 1;
 export const MAX_PEOPLE = 20;
 const PREFIX = "vibetogether-v2-";
-const PING_MS = 2000, DEAD_MS = 11000, OPEN_MS = 15000, RECOVER_MS = 180000;
+const PING_MS = 2000, DEAD_MS = 11000, OPEN_MS = 15000, RECOVER_MS = 180000, DIRECT_MS = 4000;
 
-const ICE = [
-  { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
-  // PeerJS's own free relay, for networks where a direct connection is impossible.
-  { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" },
-];
+const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const options = () => ({ debug: 0, config: { iceServers: ICE }, ...(store.get("server") || {}) });
 
 const fail = (code) => Object.assign(new Error(code), { code });
@@ -43,39 +40,54 @@ export class Room {
   // ── opening ────────────────────────────────────────────────────────────
   async create() { this.becomeHost(await openPeer(this.roomId)); }
 
-  async join() {
-    const peer = await openPeer(null);
-    if (this.closed) { peer.destroy(); throw fail("closed"); }
-    try { await this.dial(peer); } catch (e) { peer.destroy(); throw e; }
-  }
-
-  dial(peer) {
+  /** Try directly; if that isn't working after a few seconds, try the relay as well. First answer wins. */
+  join() {
     return new Promise((resolve, reject) => {
-      const conn = peer.connect(this.roomId, { reliable: true, serialization: "json" });
-      let settled = false;
-      const end = (err) => {
+      let settled = false, chosen = null, peer = null, plan = null, last = "timeout";
+      const conns = [];
+      const end = (code, conn) => {
         if (settled) return;
-        settled = true; clearTimeout(timer);
-        if (err) { conn.close(); reject(err); } else resolve();
+        settled = true; clearTimeout(limit); clearTimeout(second);
+        for (const c of conns) if (c !== conn) c.close();
+        if (code) { peer?.destroy(); reject(fail(code)); } else resolve();
       };
-      const timer = setTimeout(() => end(fail("timeout")), OPEN_MS);
-      peer.on("error", (e) => { if (e.type === "peer-unavailable") end(fail("notfound")); else if (!settled) end(fail("network")); });
-      conn.on("error", () => end(fail("timeout")));
-      conn.on("open", () => conn.send({ t: "hello", v: PROTOCOL, id: this.id, ...this.hooks.hello() }));
-      conn.on("close", () => { end(fail("timeout")); if (this.host?.conn === conn) this.lostHost(); });
-      conn.on("data", (m) => {
-        if (!m || typeof m !== "object") return;
-        if (settled) { if (this.host?.conn === conn) this.fromHost(m); return; }
-        if (m.t === "deny") return end(fail(["full", "version", "kicked"].includes(m.why) ? m.why : "timeout"));
-        if (m.t !== "welcome") return;
-        if (this.closed) return end(fail("closed"));
-        this.setPeer(peer);
-        this.host = { conn, seen: now() };
-        this.role = "guest"; this.samples = []; this.pings = 0; this.lastPing = 0;
-        end();
-        this.hooks.onRole("guest");
-        this.fromHost(m);
-      });
+      const limit = setTimeout(() => end(last), OPEN_MS);
+      const wire = (conn, own) => {
+        conns.push(conn);
+        conn.on("open", () => {
+          if (settled || chosen) return conn.close();
+          chosen = conn;
+          conn.send({ t: "hello", v: PROTOCOL, id: this.id, ...this.hooks.hello() });
+        });
+        conn.on("error", () => {});
+        conn.on("close", () => { if (chosen === conn) end("timeout"); if (this.host?.conn === conn) this.lostHost(); });
+        conn.on("data", (m) => {
+          if (!m || typeof m !== "object") return;
+          if (settled) { if (this.host?.conn === conn) this.fromHost(m); return; }
+          if (conn !== chosen) return;
+          if (m.t === "deny") return end(["full", "version", "kicked"].includes(m.why) ? m.why : "timeout");
+          if (m.t !== "welcome") return;
+          if (this.closed) return end("closed");
+          if (own) this.setPeer(own); else { this.setPeer(null); peer?.destroy(); }
+          this.host = { conn, seen: now() };
+          this.role = "guest"; this.relayed = !own; this.samples = []; this.pings = 0; this.lastPing = 0;
+          end(null, conn);
+          this.hooks.onRole("guest");
+          this.fromHost(m);
+        });
+      };
+      const planB = () => { if (!plan && !settled && !chosen) wire((plan = relay.dial(this.code)), null); };
+      const second = setTimeout(planB, DIRECT_MS);
+      openPeer(null).then((p) => {
+        if (settled || this.closed) { p.destroy(); return end("closed"); }
+        peer = p;
+        p.on("error", (e) => {
+          last = e.type === "peer-unavailable" ? "notfound" : "network";
+          planB(); // the host may be unlisted for a moment but still reachable
+          if (!chosen) setTimeout(() => { if (!chosen) end(last); }, last === "notfound" ? 3500 : OPEN_MS);
+        });
+        wire(p.connect(this.roomId, { reliable: true, serialization: "json" }), p);
+      }, () => { last = "network"; planB(); });
     });
   }
 
@@ -85,6 +97,8 @@ export class Room {
   becomeHost(peer) {
     if (this.closed) return peer.destroy();
     this.setPeer(peer);
+    this.desk?.close();
+    this.desk = relay.listen(this.code, (c) => this.accept(c));
     this.role = "host"; this.host = null; this.offset = 0; this.rtt = null; this.guests.clear();
     peer.on("connection", (c) => this.accept(c));
     peer.on("disconnected", () => this.keepListed(peer));
@@ -184,6 +198,7 @@ export class Room {
     if (this.recovering || this.closed) return;
     this.recovering = true; this.role = null;
     this.host?.conn.close(); this.host = null; this.guests.clear();
+    this.desk?.close(); this.desk = null;
     this.setPeer(null);
     this.hooks.onStatus("reconnect");
     const start = now();
@@ -226,7 +241,8 @@ export class Room {
     if (this.closed) return;
     this.closed = true;
     if (this.role === "host") this.broadcast({ t: "bye" }); else this.toHost({ t: "bye" });
-    const p = this.peer; this.peer = null; this.role = null;
-    if (p) setTimeout(() => p.destroy(), 300); // let the goodbye leave first
+    const p = this.peer, c = this.host?.conn; this.peer = null; this.role = null;
+    this.desk?.close();
+    setTimeout(() => { c?.close(); p?.destroy(); }, 300); // let the goodbye leave first
   }
 }

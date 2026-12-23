@@ -2,6 +2,8 @@
 import puppeteer from "puppeteer-core";
 import { PeerServer } from "peer";
 import http from "node:http";
+import { Aedes } from "aedes";
+import { WebSocketServer, createWebSocketStream } from "ws";
 import { readFileSync, mkdirSync } from "node:fs";
 const PORT = 9470, only = process.argv[2];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -9,6 +11,8 @@ let server, sockets = new Set();
 const startServer = () => new Promise((r) => { PeerServer({ port: PORT, path: "/", host: "127.0.0.1" }, (s) => { server = s; s.on?.("connection", (c) => { sockets.add(c); c.on("close", () => sockets.delete(c)); }); r(); }); });
 const stopServer = () => new Promise((r) => { for (const s of sockets) s.destroy(); server.close(() => r()); server.closeAllConnections?.(); });
 await startServer();
+const brokers = [];
+for (const port of [9472, 9473]) { const a = await Aedes.createBroker(), w = new WebSocketServer({ port, host: "127.0.0.1", handleProtocols: () => "mqtt" }); w.on("connection", (c) => a.handle(createWebSocketStream(c).on("error", () => {}))); brokers.push({ stop() { for (const c of w.clients) c.terminate(); w.close(); }, seen: [] }); a.on("publish", (p) => { if (p.topic.startsWith("vt2/")) brokers.at(-1).seen.push(p.payload); }); }
 const web = http.createServer((_, res) => { res.setHeader("content-type", "text/html"); res.end("<!doctype html><html lang=es><body style='background:#000;margin:0;font-family:sans-serif'></body>"); }).listen(9471);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome", args: ["--no-sandbox", "--disable-features=WebRtcHideLocalIpsWithMdns"] });
 const mock = readFileSync(new URL("mock.js", import.meta.url), "utf8"), ext = readFileSync(new URL("../vibeTogether.js", import.meta.url), "utf8");
@@ -110,11 +114,18 @@ const tests = {
     const n = await user("Nuevo"); await n.v((c) => VibeTogether.session.join(c), code); ok((await n.S()).phase === "live", "code stopped working"); await synced(g, l, n);
   },
   async "host crashes"() { const [h, g, l] = await room({}, {}, {}); await h.kill(); const ms = await until("one host", async () => { const a = await g.S(), b = await l.S(); return a.isHost !== b.isHost && a.roster.length === 2 && b.roster.length === 2; }, 60000); console.log("   recovered in", ms, "ms"); const [a, b] = (await g.S()).isHost ? [g, l] : [l, g]; await synced(a, b); },
-  async "guest drops and comes back"() { const [h, g] = await room({}, {}); await g.v(() => { VibeTogether.session.debug.room.host.seen = -1e9; }); await until("noticed", async () => (await g.S()).status === "reconnect"); await until("back", async () => (await g.S()).status === "ok" && (await h.S()).roster.length === 2, 30000); ok((await h.S()).isHost, "host changed"); await synced(h, g); },
+  async "guest drops and comes back"() { const [h, g] = await room({}, {}); await g.v(() => VibeTogether.session.debug.room.lostHost()); await until("noticed", async () => (await g.S()).status === "reconnect"); await until("back", async () => (await g.S()).status === "ok" && (await h.S()).roster.length === 2, 30000); ok((await h.S()).isHost, "host changed"); await synced(h, g); },
   async "connection service goes down mid-session"() {
     const [h, g, code] = await room({}, {}); await stopServer(); await h.v(() => T.begins("two")); await synced(h, g); ok((await g.S()).phase === "live", "lost");
-    const n = await user("Nuevo"); await n.v((c) => VibeTogether.session.join(c), code); ok((await n.S()).error.includes("servicio"), "wrong error: " + (await n.S()).error);
-    await startServer(); await until("listed again", async () => { await n.v((c) => VibeTogether.session.join(c), code); return (await n.S()).phase === "live"; }, 60000); await synced(h, g, n);
+    const n = await user("Nuevo"); await n.v((c) => VibeTogether.session.join(c), code); ok((await n.S()).phase === "live", "couldn't join without it"); await synced(h, g, n);
+    await startServer(); await sleep(9000); await n.leave(); await n.v((c) => VibeTogether.session.join(c), code); ok(!(await n.v(() => VibeTogether.session.debug.room.relayed)), "host not listed again"); await synced(h, g, n);
+  },
+  async "network that blocks peer-to-peer"() {
+    const [h, g, l] = await room({}, { blockP2P: true }, {}); ok(await g.v(() => VibeTogether.session.debug.room.relayed), "not relayed"); ok(!(await l.v(() => VibeTogether.session.debug.room.relayed)), "relayed without need");
+    await h.v(() => T.begins("two")); await synced(h, g, l); await g.v(() => VibeTogether.session.command("pause")); await until("host paused", async () => !(await h.v(() => T.read())).playing); await synced(h, g, l);
+    ok(brokers[1].seen.length && !brokers[1].seen.some((b) => /spotify|Ana|state/.test(b.toString("latin1"))), "not encrypted");
+    await g.v(() => VibeTogether.session.command("play")); await synced(h, g, l);
+    await h.leave(); await until("one host", async () => (await g.S()).isHost !== (await l.S()).isHost && (await g.S()).roster.length === 2 && (await l.S()).roster.length === 2, 40000); await synced(g, l);
   },
   async "wrong code, kick, hostile messages"() {
     const [h, g, l, code] = await room({ name: "<img src=x onerror=window.__xss=1>" }, {}, {}); const n = await user("Nuevo"); await n.v(() => VibeTogether.session.join("ZZZZZZ")); ok((await n.S()).error.includes("código"), "no error");
@@ -131,6 +142,7 @@ const tests = {
     await us[0].v(() => Spicetify.Platform.PlayerAPI.resume()); await sleep(2500); await synced(...us); await sleep(4000); await synced(...us);
   },
 };
+tests["one of the two relays dies"] = async () => { const [h, g] = await room({}, { blockP2P: true }); brokers[0].stop(); await h.v(() => T.begins("two")); await synced(h, g); await sleep(13000); await synced(h, g); ok((await g.S()).status === "ok", "dropped"); };
 let bad = 0;
 for (const [name, fn] of Object.entries(tests)) {
   if (only && !name.includes(only)) continue;

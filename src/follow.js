@@ -6,7 +6,7 @@ import * as player from "./player.js";
 import { now, clamp } from "./util.js";
 
 const DRIFT_MS = 350;       // below this nobody notices; correcting would only cause skips
-const SETTLE_MS = 1500;     // after our own command, ignore the player until it calms down
+const SETTLE_MS = 400;      // in sync for this long before a change counts as the person's own click
 const NEAR_END_MS = 1800;
 
 export class Follower {
