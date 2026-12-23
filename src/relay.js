@@ -1,10 +1,10 @@
 // Plan B for networks that block peer-to-peer (strict NAT, offices, some mobile carriers).
 // The same small messages travel through public MQTT brokers instead, encrypted with a key derived
-// from the room code. Two brokers carry every message, so either one can fail unnoticed.
+// from the room code. Every message goes through all of them at once, so any one that works is enough.
 // Links look like PeerJS connections (open, send, close, on), so the rest of the code can't tell the difference.
 import { store, randomId, log } from "./util.js";
 
-const BROKERS = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
+const BROKERS = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt", "wss://mqtt.eclipseprojects.io/mqtt"];
 const enc = new TextEncoder(), dec = new TextDecoder();
 const text = (s) => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
 function packet(type, ...parts) {
@@ -58,7 +58,7 @@ class Link {
   raw(k, d) { this.out({ k, n: ++this.seq, d }); }
   send(d) { if (this.open) this.raw("data", d); }
   receive({ k, n, d }) {
-    if (this.closed || typeof n !== "number" || n <= this.seen) return; // the copy from the other broker
+    if (this.closed || typeof n !== "number" || n <= this.seen) return; // a copy from another broker
     this.seen = n;
     if (k === "data") this.emit("data", d);
     else if (k === "accept" && !this.open) { this.open = true; this.emit("open"); }

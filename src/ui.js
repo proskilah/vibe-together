@@ -118,7 +118,7 @@ function live() {
     const s = S.state, st = S.status;
     code.textContent = S.code;
     hint.hidden = S.roster.length > 1;
-    once("cover", s?.img, () => cover.replaceChildren(pic(s?.img, "vt-cover")));
+    once("cover", s?.img || "", () => cover.replaceChildren(pic(s?.img, "vt-cover")));
     title.textContent = s?.title || t("nothing"); artist.textContent = s?.artist || "";
     once("play", !!s?.playing, () => { const k = s?.playing ? "pause" : "play"; playBtn.innerHTML = svg(k); playBtn.title = t(k); playBtn.setAttribute("aria-label", t(k)); });
     for (const b of controls.children) b.disabled = !S.canControl || S.net !== "ok";

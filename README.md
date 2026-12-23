@@ -1,73 +1,70 @@
 # VibeTogether
 
-> Listen to Spotify together with friends, in real time.
+Listen to Spotify in sync with your friends, like a Jam, from the desktop app with [Spicetify](https://spicetify.app).
+One person starts a session and shares a 6-character code. Everyone else enters it and hears the same song at the same moment.
 
-VibeTogether is a [Spicetify](https://spicetify.app) extension that keeps playback in sync across several Spotify
-desktop clients using peer-to-peer connections. Create a session, share the code, and everyone hears the same song
-at the same moment.
+It's free for everyone: no Premium, no accounts, and no server to set up.
 
-## Features
+![VibeTogether](preview.png)
 
-- 🎵 **Real-time sync** — every listener hears the same track at the same position
-- 👥 **Sessions with codes** — create a room or join one with a short code
-- 🔒 **Host-only mode** — choose who is allowed to change tracks
-- 🔄 **Manual resync** — force everyone back in sync with one click
-- 🎛️ **Playback controls** — play, pause, next and previous from the session panel
-- 📱 **Draggable panel** — place the UI anywhere on screen; its position is remembered
-- 🌐 **Up to 20 listeners** per session
+## What it does
 
-## Installation
+- **Stays in sync.** Song, position, play and pause follow the host. Drift is corrected automatically.
+- **Everyone can control it.** Use the panel or Spotify's own buttons. The host can switch to host-only control.
+- **Shared queue.** Right-click a song → *Add to VibeTogether*.
+- **Survives problems.** If the host leaves or crashes, the next person takes over with the same code. Dropped connections come back on their own.
+- **Handles ads.** If your free account gets an ad, the others keep listening and you catch up when it ends. If the host gets one, everyone waits. VibeTogether doesn't block or skip ads.
+- **English and Spanish**, up to 20 people.
 
-### From the Spicetify Marketplace
+## Install
 
-1. Open the Marketplace in Spotify.
-2. Search for **VibeTogether**.
-3. Click **Install**.
+**Marketplace:** open Marketplace in Spotify → *Extensions* → search for **VibeTogether** → *Install*.
 
-### Manual
+**Manual:** copy [`vibeTogether.js`](vibeTogether.js) to your Spicetify `Extensions` folder (`%appdata%\spicetify\Extensions` on Windows, `~/.config/spicetify/Extensions` on macOS and Linux), then run:
 
-1. Copy `vibeTogether.js` into your Spicetify extensions folder:
-   - **Windows:** `%appdata%\spicetify\Extensions\`
-   - **Linux / macOS:** `~/.config/spicetify/Extensions/`
-2. Enable it:
-   ```bash
-   spicetify config extensions vibeTogether.js
-   spicetify apply
-   ```
-3. Restart Spotify.
+```bash
+spicetify config extensions vibeTogether.js
+spicetify apply
+```
 
-## Usage
+## Use
 
-1. Click the **VibeTogether** button (people icon) in Spotify's top bar.
-2. **Create a session** and share the code with your friends — or **join** one with a friend's code.
-3. Control playback from the session panel.
-4. As the host, turn on **host-only mode** to stop others from changing tracks.
+1. Click the VibeTogether icon at the top of Spotify.
+2. **Start a session** and share the code, or type a friend's code and **Join**.
+3. Play music as usual. You can close the panel: the session stays active in a small bar.
 
-## Requirements
+Everyone needs Spotify desktop with VibeTogether 2 or newer.
 
-- Spotify desktop for Windows, macOS or Linux
-- Spicetify 2.0 or newer
-- An internet connection (used for P2P signaling)
+## Good to know
 
-## How it works
+- Each person plays the song from their own Spotify account. Only small messages travel between you: which song, where in it, names and profile pictures.
+- Songs that aren't available in someone's country, and local files, can't play for them. They rejoin on the next song.
+- Every new song takes a moment to load on each computer, so expect a short gap at the start.
 
-VibeTogether uses [PeerJS](https://peerjs.com/) for direct peer-to-peer connections, with a free public signaling
-server to introduce peers. The host's playback state (track, position, play/pause) is broadcast to every listener,
-and each client corrects itself automatically when it drifts.
+## How it connects
 
-## Troubleshooting
+Guests connect straight to the host with WebRTC. The free [PeerJS](https://peerjs.com) server introduces them. As in any peer-to-peer connection, the people in a session can see each other's IP address, so share codes with people you trust.
 
-| Problem | Fix |
-|---|---|
-| Can't connect | Check your internet connection and that the code is correct |
-| Out of sync | Click **Manual Sync** in the session panel |
-| Button not showing | Make sure the extension is enabled in your Spicetify config and run `spicetify apply` |
+If a network blocks direct connections, the messages go through free public MQTT brokers instead (EMQX, HiveMQ, Eclipse), encrypted with a key derived from the room code. Networks that only allow ordinary web traffic may still not work.
+
+VibeTogether relies on those free public services, and they can have outages. To use your own [PeerServer](https://github.com/peers/peerjs-server), everyone in the session can run this in the Spotify console:
+
+```js
+Spicetify.LocalStorage.set("vibeTogether:server", JSON.stringify({ host: "peer.example.com", port: 443, path: "/", secure: true }))
+```
+
+## Develop
+
+```bash
+npm install
+npm run build   # src/ → vibeTogether.js
+npm test        # needs Chrome; set CHROME=/path/to/chrome if it isn't found
+```
+
+The tests open several browser pages with a simulated Spotify player and connect them over real WebRTC.
 
 ## Credits
 
-- UI based on the [CoListen](https://github.com/CharlieS1103/spicetify-plugins) extension
-- P2P connections by [PeerJS](https://peerjs.com/)
+Interface and clock sync based on [CoListen](https://github.com/Sermyyy/CoListen) by Sermyyy (MIT). Connections by [PeerJS](https://peerjs.com) (MIT).
 
-## License
-
-[MIT](LICENSE.md)
+[MIT license](LICENSE.md)
